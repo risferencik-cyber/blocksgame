@@ -1,127 +1,153 @@
-name: Build iOS IPA
+name: Vytvorit IPA
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
-
-permissions:
-  contents: read
+    branches: [main, master]
 
 jobs:
-  build-ios:
-    runs-on: macos-15-large
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 20
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Find web app
-        id: web
-        shell: bash
-        run: |
-          if [ -f "index.html" ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
-          elif [ -f "blocks/index.html" ]; then
-            echo "dir=blocks" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Could not find index.html in repository root or blocks/."
-            exit 1
-          fi
-
-      - name: Prepare Capacitor iOS project
+      - name: Sestavit appku a zabalit do IPA
         shell: bash
         run: |
           set -euo pipefail
 
-          WEB_DIR="${{ steps.web.outputs.dir }}"
-          mkdir -p www
-          if [ "$WEB_DIR" = "." ]; then
-            rsync -a \
-              --exclude='.git' \
-              --exclude='.github' \
-              --exclude='www' \
-              --exclude='node_modules' \
-              ./ www/
-          else
-            rsync -a "$WEB_DIR"/ www/
-          fi
+          # Najde slozku se hrou (tu, kde je index.html)
+          INDEX=$(find . -name index.html -not -path './build/*' | awk '{ print length, $0 }' | sort -n | head -1 | cut -d' ' -f2-)
+          [ -n "$INDEX" ] || { echo "::error::V repozitari chybi index.html"; exit 1; }
+          GAME=$(dirname "$INDEX")
 
-          cat > package.json <<'EOF'
-          {
-            "name": "kapesni-arkada-ios",
-            "version": "1.0.0",
-            "private": true,
-            "scripts": {
-              "ios:sync": "cap sync ios"
-            },
-            "dependencies": {
-              "@capacitor/core": "^7.4.0",
-              "@capacitor/ios": "^7.4.0"
-            },
-            "devDependencies": {
-              "@capacitor/cli": "^7.4.0"
-            }
+          APP=build/Payload/Arkada.app
+          mkdir -p "$APP/www" build/Assets.xcassets/AppIcon.appiconset
+
+          cp "$GAME/index.html" "$APP/www/"
+          cp -R "$GAME/css" "$GAME/js" "$GAME/assets" "$APP/www/"
+          [ -f "$GAME/manifest.webmanifest" ] && cp "$GAME/manifest.webmanifest" "$APP/www/"
+          rm -f "$APP/www/assets/IconGen.java"
+
+          # Nativni obal: zobrazi hru pres cely displej
+          cat > build/App.swift <<'SWIFT'
+          import SwiftUI
+          import WebKit
+          import AVFoundation
+
+          final class LocalFiles: NSObject, WKURLSchemeHandler {
+              func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+                  guard let url = task.request.url else { return }
+                  let path = (url.path.isEmpty || url.path == "/") ? "/index.html" : url.path
+                  let file = Bundle.main.bundleURL.appendingPathComponent("www" + path)
+                  let types = ["html": "text/html; charset=utf-8",
+                               "js": "text/javascript; charset=utf-8",
+                               "css": "text/css; charset=utf-8",
+                               "png": "image/png",
+                               "woff2": "font/woff2",
+                               "webmanifest": "application/manifest+json"]
+                  guard let data = try? Data(contentsOf: file) else {
+                      task.didFailWithError(URLError(.fileDoesNotExist))
+                      return
+                  }
+                  let headers = ["Content-Type": types[file.pathExtension] ?? "application/octet-stream",
+                                 "Content-Length": String(data.count),
+                                 "Access-Control-Allow-Origin": "*"]
+                  task.didReceive(HTTPURLResponse(url: url, statusCode: 200,
+                                                  httpVersion: "HTTP/1.1", headerFields: headers)!)
+                  task.didReceive(data)
+                  task.didFinish()
+              }
+
+              func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
           }
-          EOF
 
-          cat > capacitor.config.ts <<'EOF'
-          import type { CapacitorConfig } from '@capacitor/cli';
+          struct GameView: UIViewRepresentable {
+              func makeUIView(context: Context) -> WKWebView {
+                  let config = WKWebViewConfiguration()
+                  config.setURLSchemeHandler(LocalFiles(), forURLScheme: "app")
+                  config.allowsInlineMediaPlayback = true
+                  config.mediaTypesRequiringUserActionForPlayback = []
 
-          const config: CapacitorConfig = {
-            appId: 'cz.kapesniarkada.app',
-            appName: 'Kapesní Arkáda',
-            webDir: 'www'
-          };
+                  let web = WKWebView(frame: .zero, configuration: config)
+                  web.isOpaque = false
+                  web.backgroundColor = UIColor(red: 18/255, green: 15/255, blue: 38/255, alpha: 1)
+                  web.scrollView.backgroundColor = web.backgroundColor
+                  web.scrollView.contentInsetAdjustmentBehavior = .never
+                  web.scrollView.bounces = false
+                  web.load(URLRequest(url: URL(string: "app://game/index.html")!))
+                  return web
+              }
 
-          export default config;
-          EOF
+              func updateUIView(_ uiView: WKWebView, context: Context) {}
+          }
 
-          npm install
-          npx cap add ios
-          npx cap sync ios
+          @main
+          struct ArkadaApp: App {
+              init() {
+                  // Zvuk hraje i pri prepnuti na tichy rezim
+                  try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers)
+              }
 
-      - name: Install iOS CocoaPods dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd ios/App
-          pod install --repo-update
+              var body: some Scene {
+                  WindowGroup {
+                      GameView()
+                          .ignoresSafeArea()
+                          .preferredColorScheme(.dark)
+                  }
+              }
+          }
+          SWIFT
 
-      - name: Build unsigned iOS app
-        shell: bash
-        run: |
-          set -euo pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos swiftc -parse-as-library -swift-version 5 -O \
+            -target arm64-apple-ios16.0 -sdk "$SDK" \
+            build/App.swift -o "$APP/Arkada"
 
-          xcodebuild \
-            -workspace ios/App/App.xcworkspace \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/KapesniArkada.xcarchive" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            archive
+          cat > "$APP/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleIdentifier</key><string>cz.kapesni.arkada</string>
+            <key>CFBundleName</key><string>Arkada</string>
+            <key>CFBundleDisplayName</key><string>Arkáda</string>
+            <key>CFBundleExecutable</key><string>Arkada</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+            <key>DTPlatformName</key><string>iphoneos</string>
+            <key>MinimumOSVersion</key><string>16.0</string>
+            <key>LSRequiresIPhoneOS</key><true/>
+            <key>UIDeviceFamily</key><array><integer>1</integer></array>
+            <key>UILaunchScreen</key><dict/>
+            <key>UISupportedInterfaceOrientations</key>
+            <array><string>UIInterfaceOrientationPortrait</string></array>
+          </dict>
+          </plist>
+          PLIST
 
-          APP_PATH="$RUNNER_TEMP/KapesniArkada.xcarchive/Products/Applications/App.app"
-          test -d "$APP_PATH"
+          # Ikona appky
+          ICONSET=build/Assets.xcassets/AppIcon.appiconset
+          sips -z 1024 1024 "$GAME/assets/icons/icon-512.png" --out "$ICONSET/icon.png" >/dev/null
+          cat > "$ICONSET/Contents.json" <<'JSON'
+          {"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}
+          JSON
+          xcrun actool build/Assets.xcassets --compile "$APP" \
+            --platform iphoneos --minimum-deployment-target 16.0 \
+            --app-icon AppIcon --target-device iphone \
+            --output-partial-info-plist build/icon.plist >/dev/null
+          /usr/libexec/PlistBuddy -c "Merge build/icon.plist" "$APP/Info.plist"
 
-          mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/App.app"
-          cd "$RUNNER_TEMP/ipa"
-          /usr/bin/zip -qry "$GITHUB_WORKSPACE/Kapesni-Arkada-unsigned.ipa" Payload
+          plutil -lint "$APP/Info.plist"
+          codesign --force --sign - "$APP"
+          (cd build && zip -qry ../Arkada.ipa Payload)
 
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: Kapesni-Arkada-unsigned-IPA
-          path: Kapesni-Arkada-unsigned.ipa
+          name: Arkada-IPA
+          path: Arkada.ipa
           if-no-files-found: error
-          retention-days: 30
