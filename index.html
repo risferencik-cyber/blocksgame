@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#120f26">
+  <meta name="description" content="Kapesní Arkáda – třináct pixelových arkádových her v jedné appce pro iPhone. Pro jednoho i pro dva hráče na jednom telefonu.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kapesní Arkáda">
+  <meta name="format-detection" content="telephone=no">
+  <title>Kapesní Arkáda – 13 her v kapse</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="assets/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="preload" href="assets/fonts/press-start-2p-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/pixelify-sans-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="crt-lines" aria-hidden="true"></div>
+
+  <div id="app">
+    <!-- ================= DOMŮ ================= -->
+    <section id="home" class="screen home" aria-label="Výběr her">
+      <div class="home-bg" aria-hidden="true">
+        <span class="bg-star s1"></span><span class="bg-star s2"></span><span class="bg-star s3"></span>
+        <span class="bg-star s4"></span><span class="bg-star s5"></span><span class="bg-star s6"></span>
+        <span class="bg-star s7"></span><span class="bg-star s8"></span><span class="bg-star s9"></span>
+        <span class="bg-cross c1"></span><span class="bg-cross c2"></span><span class="bg-cross c3"></span>
+      </div>
+
+      <header class="hero">
+        <div class="hero-top">
+          <div class="brand">
+            <img class="brand-icon pixelated" src="assets/icons/icon-192.png" width="64" height="64" alt="Pixelový herní automat – logo Kapesní Arkáda">
+            <div class="brand-copy">
+              <p class="brand-kicker">◆ 13 HER · JEDNA KAPSA ◆</p>
+              <h1 class="logo" aria-label="Kapesní Arkáda">
+                <span class="logo-line">KAPESNÍ</span>
+                <span class="logo-line logo-accent" data-text="ARKÁDA">ARKÁDA</span>
+              </h1>
+            </div>
+          </div>
+          <button id="homeSound" class="px-chip sound-chip" type="button" aria-label="Vypnout zvuk" aria-pressed="false">
+            <span class="chip-led"></span><span id="homeSoundLabel">ZVUK ZAP</span>
+          </button>
+        </div>
+
+        <div class="hero-strip" aria-label="Stav arkádky">
+          <div class="fact"><span class="fact-label">KOLEKCE</span><span class="fact-value" id="homeProgress">0/13</span></div>
+          <span class="fact-sep" aria-hidden="true">◆</span>
+          <div class="fact"><span class="fact-label">MÓD</span><span class="fact-value">OFFLINE</span></div>
+          <span class="fact-sep" aria-hidden="true">◆</span>
+          <div class="fact"><span class="fact-label">ROK</span><span class="fact-value">198X</span></div>
+        </div>
+      </header>
+
+      <main class="home-main">
+        <section class="catalog-section" aria-labelledby="titleSolo">
+          <div class="section-title">
+            <span class="section-arrow" aria-hidden="true">▶</span>
+            <h2 id="titleSolo">PRO JEDNOHO</h2>
+            <span class="section-rule" aria-hidden="true"></span>
+            <span class="section-note">1 HRÁČ</span>
+          </div>
+          <div id="gameGrid" class="game-grid"></div>
+        </section>
+
+        <section class="catalog-section catalog-section--duo" aria-labelledby="titleDuo">
+          <div class="section-title section-title--duo">
+            <span class="section-arrow" aria-hidden="true">▶</span>
+            <h2 id="titleDuo">PRO VÍCE</h2>
+            <span class="section-rule" aria-hidden="true"></span>
+            <span class="section-note">2 HRÁČI</span>
+          </div>
+          <div id="gameGridDuo" class="game-grid game-grid--duo"></div>
+        </section>
+
+        <footer class="home-foot">
+          <p class="copyright">KAPESNÍ ARKÁDA · PIXELOVÁ ARKÁDKA PRO TVŮJ TELEFON</p>
+        </footer>
+      </main>
+    </section>
+
+    <!-- ================= HERNÍ OBRAZOVKA ================= -->
+    <section id="gameScreen" class="screen game-screen" aria-label="Hra" hidden>
+      <header class="topbar">
+        <button id="btnBack" class="top-btn" type="button" aria-label="Zpět do menu">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7h2V5h2V3h2v2H6v1h8v2H6v1h2v2H6v-2H4V8H2z" fill="currentColor"/></svg>
+        </button>
+        <div class="top-title">
+          <span id="topKicker" class="top-kicker">01 / SNAKE</span>
+          <strong id="topName" class="top-name">HAD</strong>
+        </div>
+        <div class="top-actions">
+          <button id="btnSound" class="top-btn" type="button" aria-label="Vypnout zvuk" aria-pressed="false"></button>
+          <button id="btnPause" class="top-btn" type="button" aria-label="Pozastavit hru" disabled>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="stage" class="stage"></div>
+
+      <div id="overlay" class="overlay" hidden>
+        <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="overlayTitle"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">Kapesní Arkáda potřebuje zapnutý JavaScript. Zapni ho prosím v nastavení prohlížeče a načti stránku znovu.</div>
+  </noscript>
+
+  <script src="js/core.js"></script>
+  <script src="js/pixel-art.js"></script>
+  <script src="js/catalog.js"></script>
+  <script src="js/games/snake.js"></script>
+  <script src="js/games/blocks.js"></script>
+  <script src="js/games/flappy.js"></script>
+  <script src="js/games/maze.js"></script>
+  <script src="js/games/raycast.js"></script>
+  <script src="js/games/platformer.js"></script>
+  <script src="js/games/dash.js"></script>
+  <script src="js/games/pexeso.js"></script>
+  <script src="js/games/merge.js"></script>
+  <script src="js/games/space.js"></script>
+  <script src="js/games/pong.js"></script>
+  <script src="js/games/tictactoe.js"></script>
+  <script src="js/games/reaction.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
