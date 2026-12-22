@@ -1,0 +1,50 @@
+            },
+            "devDependencies": {
+              "@capacitor/cli": "^7.4.0"
+            }
+          }
+          EOF
+
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "cz.kapesniarkada.app",
+            "appName": "Kapesní Arkáda",
+            "webDir": "www"
+          }
+          EOF
+
+          npm install
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Build unsigned iOS app
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/KapesniArkada.xcarchive" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+
+          APP_PATH="$RUNNER_TEMP/KapesniArkada.xcarchive/Products/Applications/App.app"
+          test -d "$APP_PATH"
+
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/App.app"
+          cd "$RUNNER_TEMP/ipa"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/Kapesni-Arkada-unsigned.ipa" Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kapesni-Arkada-unsigned-IPA
+          path: Kapesni-Arkada-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
