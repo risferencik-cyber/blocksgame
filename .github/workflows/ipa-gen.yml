@@ -3,14 +3,25 @@ name: Vytvorit IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    paths:
+      - '.github/workflows/ipa-gen.yml'
+      - '*.zip'
+
+concurrency:
+  group: ipa
+  cancel-in-progress: true
 
 jobs:
   ipa:
-    runs-on: macos-26-large
-    timeout-minutes: 20
+    runs-on: macos-15-intel
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select latest stable Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
 
       - name: Sestavit appku a zabalit do IPA
         shell: bash
@@ -32,7 +43,7 @@ jobs:
           GAME=$(dirname "$INDEX")
 
           APP=build/Payload/Arkada.app
-          mkdir -p "$APP/www" build/Assets.xcassets/AppIcon.appiconset
+          mkdir -p "$APP/www"
 
           cp "$GAME/index.html" "$APP/www/"
           cp -R "$GAME/css" "$GAME/js" "$GAME/assets" "$APP/www/"
@@ -133,6 +144,10 @@ jobs:
             <key>LSRequiresIPhoneOS</key><true/>
             <key>UIDeviceFamily</key><array><integer>1</integer></array>
             <key>UILaunchScreen</key><dict/>
+            <key>CFBundleIcons</key>
+            <dict><key>CFBundlePrimaryIcon</key><dict>
+              <key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array>
+            </dict></dict>
             <key>UISupportedInterfaceOrientations</key>
             <array><string>UIInterfaceOrientationPortrait</string></array>
           </dict>
@@ -140,16 +155,9 @@ jobs:
           PLIST
 
           # Ikona appky
-          ICONSET=build/Assets.xcassets/AppIcon.appiconset
-          sips -z 1024 1024 "$GAME/assets/icons/icon-512.png" --out "$ICONSET/icon.png" >/dev/null
-          cat > "$ICONSET/Contents.json" <<'JSON'
-          {"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}
-          JSON
-          xcrun actool build/Assets.xcassets --compile "$APP" \
-            --platform iphoneos --minimum-deployment-target 16.0 \
-            --app-icon AppIcon --target-device iphone \
-            --output-partial-info-plist build/icon.plist >/dev/null
-          /usr/libexec/PlistBuddy -c "Merge build/icon.plist" "$APP/Info.plist"
+          for size in 120:@2x 180:@3x; do
+            sips -z "${size%:*}" "${size%:*}" "$GAME/assets/icons/icon-512.png" --out "$APP/AppIcon60x60${size#*:}.png" >/dev/null
+          done
 
           plutil -lint "$APP/Info.plist"
           codesign --force --sign - "$APP"
